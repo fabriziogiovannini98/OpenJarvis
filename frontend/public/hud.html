@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenJarvis · HUD</title>
+<style>
+  :root {
+    --bg: #02070c;
+    --glow: #36e2ff;
+    --glow-dim: rgba(54, 226, 255, .35);
+    --glow-faint: rgba(54, 226, 255, .12);
+    --warm: #ffb547;
+    --text: #cfefff;
+    --muted: #6d9bb0;
+    --danger: #ff5a6a;
+    --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background:
+      radial-gradient(ellipse at 50% 42%, rgba(20, 90, 120, .35), transparent 60%),
+      radial-gradient(ellipse at 50% 120%, rgba(0, 60, 90, .4), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) minmax(340px, 1.4fr) minmax(300px, 1.2fr);
+    grid-template-rows: auto 1fr auto;
+    gap: 18px;
+    padding: 18px 22px;
+  }
+  /* faint grid + scanlines */
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      linear-gradient(var(--glow-faint) 1px, transparent 1px),
+      linear-gradient(90deg, var(--glow-faint) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse at center, #000 30%, transparent 80%);
+    opacity: .35;
+  }
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px);
+  }
+  header, aside, main, section, footer { position: relative; z-index: 1; }
+
+  header {
+    grid-column: 1 / -1;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--glow-dim);
+    padding-bottom: 10px;
+    letter-spacing: .25em; text-transform: uppercase; font-size: 12px; color: var(--muted);
+  }
+  header .brand { color: var(--glow); font-size: 15px; text-shadow: 0 0 12px var(--glow); }
+  header .status { display: flex; gap: 10px; align-items: center; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 8px currentColor; }
+  .dot.ok { background: var(--glow); color: var(--glow); }
+  .dot.bad { background: var(--danger); color: var(--danger); }
+
+  .panel {
+    border: 1px solid var(--glow-dim);
+    background: linear-gradient(180deg, rgba(10, 40, 55, .45), rgba(2, 12, 18, .55));
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+    padding: 14px 16px;
+    box-shadow: inset 0 0 30px rgba(54, 226, 255, .06);
+  }
+  .panel h2 {
+    margin: 0 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .3em;
+    color: var(--glow); text-transform: uppercase;
+  }
+  .panel h2::before { content: "▸ "; }
+
+  /* left column */
+  aside { display: flex; flex-direction: column; gap: 18px; min-height: 0; }
+  .clock { font-size: 46px; color: var(--glow); text-shadow: 0 0 18px var(--glow); letter-spacing: .05em; }
+  .date { color: var(--muted); letter-spacing: .15em; text-transform: uppercase; font-size: 12px; margin-top: 4px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; font-size: 13px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; text-align: right; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  select {
+    width: 100%; background: rgba(2, 12, 18, .8); color: var(--text); border: 1px solid var(--glow-dim);
+    font-family: var(--mono); padding: 6px 8px; margin-top: 4px;
+  }
+  .bars { display: grid; gap: 7px; }
+  .bar { height: 6px; background: var(--glow-faint); position: relative; overflow: hidden; }
+  .bar i { position: absolute; inset: 0 auto 0 0; background: var(--glow); box-shadow: 0 0 10px var(--glow); width: 0; transition: width .4s; }
+
+  /* centre: the core */
+  main { display: grid; place-items: center; min-height: 0; }
+  .core { position: relative; width: min(44vh, 34vw); aspect-ratio: 1; }
+  .core svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .spin { transform-origin: 50% 50%; animation: spin linear infinite; }
+  .r1 { animation-duration: 38s; }
+  .r2 { animation-duration: 22s; animation-direction: reverse; }
+  .r3 { animation-duration: 14s; }
+  .r4 { animation-duration: 60s; animation-direction: reverse; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .heart {
+    position: absolute; inset: 34%; border-radius: 50%;
+    background: radial-gradient(circle, #e9fdff 0%, var(--glow) 28%, rgba(54,226,255,.15) 62%, transparent 70%);
+    filter: blur(.4px);
+    animation: breathe 4s ease-in-out infinite;
+  }
+  @keyframes breathe { 0%,100% { transform: scale(.92); opacity: .85; } 50% { transform: scale(1); opacity: 1; } }
+  .core.thinking .heart { animation: breathe .7s ease-in-out infinite; }
+  .core.thinking .r3 { animation-duration: 3s; }
+  .core.listening .heart { background: radial-gradient(circle, #fff6e6 0%, var(--warm) 30%, rgba(255,181,71,.15) 62%, transparent 70%); }
+  .core.speaking .heart { animation: breathe .35s ease-in-out infinite; }
+  .core-label {
+    position: absolute; left: 50%; bottom: -46px; transform: translateX(-50%);
+    letter-spacing: .4em; font-size: 12px; color: var(--glow); text-transform: uppercase; white-space: nowrap;
+    text-shadow: 0 0 10px var(--glow);
+  }
+
+  /* right: transcript */
+  section.log { display: flex; flex-direction: column; min-height: 0; }
+  #log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 6px; font-size: 14px; line-height: 1.5; }
+  #log::-webkit-scrollbar { width: 6px; } #log::-webkit-scrollbar-thumb { background: var(--glow-dim); }
+  .msg { border-left: 2px solid var(--glow-dim); padding: 2px 0 2px 10px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg .who { display: block; font-size: 10px; letter-spacing: .3em; color: var(--muted); text-transform: uppercase; margin-bottom: 2px; }
+  .msg.user { border-color: var(--warm); }
+  .msg.user .who { color: var(--warm); }
+  .msg.ai .who { color: var(--glow); }
+  .msg.err { border-color: var(--danger); color: var(--danger); }
+  .caret::after { content: "▍"; animation: blink 1s steps(1) infinite; color: var(--glow); }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  footer { grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; }
+  footer form { flex: 1; display: flex; gap: 12px; }
+  #input {
+    flex: 1; background: rgba(2, 12, 18, .85); border: 1px solid var(--glow-dim); color: var(--text);
+    font-family: var(--mono); font-size: 15px; padding: 12px 14px; outline: none;
+  }
+  #input:focus { border-color: var(--glow); box-shadow: 0 0 14px var(--glow-dim); }
+  button {
+    background: transparent; color: var(--glow); border: 1px solid var(--glow-dim);
+    font-family: var(--mono); letter-spacing: .2em; text-transform: uppercase; font-size: 12px;
+    padding: 0 16px; cursor: pointer; min-height: 44px;
+  }
+  button:hover, button:focus-visible { border-color: var(--glow); box-shadow: 0 0 12px var(--glow-dim); outline: none; }
+  button.on { color: var(--warm); border-color: var(--warm); box-shadow: 0 0 12px rgba(255,181,71,.35); }
+  button:disabled { opacity: .4; cursor: default; }
+
+  @media (max-width: 1000px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto auto auto 1fr auto; overflow: auto; height: auto; min-height: 100%; }
+    aside { flex-direction: row; flex-wrap: wrap; } aside .panel { flex: 1 1 220px; }
+    .core { width: min(60vw, 320px); margin-bottom: 50px; }
+    section.log { min-height: 300px; }
+    header > span:nth-child(2) { display: none; }
+    footer { flex-wrap: wrap; }
+    footer form { flex: 1 1 100%; }
+    footer > button { flex: 1 1 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spin, .heart, .caret::after { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <span class="brand">OpenJarvis</span>
+    <span>Interfaccia olografica locale</span>
+    <span class="status"><span id="statusDot" class="dot"></span><span id="statusText">Connessione…</span></span>
+  </header>
+
+  <aside>
+    <div class="panel">
+      <h2>Ora locale</h2>
+      <div class="clock" id="clock">--:--</div>
+      <div class="date" id="date"></div>
+    </div>
+    <div class="panel">
+      <h2>Sistema</h2>
+      <dl class="kv">
+        <dt>Server</dt><dd id="srv">—</dd>
+        <dt>Richieste</dt><dd id="reqs">0</dd>
+        <dt>Ultima risposta</dt><dd id="lat">—</dd>
+        <dt>Parole/s</dt><dd id="wps">—</dd>
+      </dl>
+      <label for="model" style="display:block;margin-top:12px;font-size:12px;color:var(--muted)">Modello</label>
+      <select id="model"><option>—</option></select>
+    </div>
+    <div class="panel">
+      <h2>Attività</h2>
+      <div class="bars" aria-hidden="true">
+        <div class="bar"><i id="b1"></i></div>
+        <div class="bar"><i id="b2"></i></div>
+        <div class="bar"><i id="b3"></i></div>
+        <div class="bar"><i id="b4"></i></div>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="core" id="core" aria-hidden="true">
+      <svg viewBox="0 0 200 200">
+        <defs>
+          <filter id="g" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="1.6" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g filter="url(#g)" fill="none" stroke="#36e2ff">
+          <g class="spin r4"><circle cx="100" cy="100" r="96" stroke-opacity=".25" stroke-width=".6" stroke-dasharray="1 3"/></g>
+          <g class="spin r1"><circle cx="100" cy="100" r="88" stroke-width="1.4" stroke-dasharray="60 14 6 14" stroke-opacity=".8"/></g>
+          <g class="spin r2"><circle cx="100" cy="100" r="74" stroke-width="5" stroke-dasharray="2 4" stroke-opacity=".55"/></g>
+          <g class="spin r3"><circle cx="100" cy="100" r="62" stroke-width="1.2" stroke-dasharray="90 30 20 30" stroke-opacity=".9"/></g>
+          <g class="spin r1"><path d="M100 16 v8 M100 176 v8 M16 100 h8 M176 100 h8" stroke-width="1.5"/></g>
+          <circle cx="100" cy="100" r="50" stroke-width=".6" stroke-opacity=".5"/>
+        </g>
+      </svg>
+      <div class="heart"></div>
+      <div class="core-label" id="coreLabel">In attesa</div>
+    </div>
+  </main>
+
+  <section class="log panel">
+    <h2>Registro</h2>
+    <div id="log" aria-live="polite"></div>
+  </section>
+
+  <footer>
+    <form id="form" autocomplete="off">
+      <label for="input" class="sr" style="position:absolute;left:-9999px">Messaggio</label>
+      <input id="input" placeholder="Scrivi un comando… (Invio per inviare)">
+      <button type="submit" id="send">Invia</button>
+    </form>
+    <button type="button" id="mic" title="Parla (Chrome/Edge)">Voce</button>
+    <button type="button" id="speak" class="on" title="Leggi ad alta voce le risposte">Audio</button>
+    <button type="button" id="stop" disabled>Stop</button>
+  </footer>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const core = $('core'), log = $('log'), input = $('input'), modelSel = $('model');
+  const history = [{ role: 'system', content: 'Sei Jarvis, un assistente personale che gira in locale. Rispondi in italiano, in modo breve e diretto.' }];
+  let controller = null, reqs = 0, speakOn = localStorage.getItem('hud.speak') !== 'off';
+
+  // ---- clock
+  const fmtT = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const fmtD = new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const tick = () => { const d = new Date(); $('clock').textContent = fmtT.format(d); $('date').textContent = fmtD.format(d); };
+  tick(); setInterval(tick, 1000);
+
+  // ---- decorative activity bars (faster while thinking)
+  setInterval(() => {
+    const busy = core.classList.contains('thinking') || core.classList.contains('speaking');
+    ['b1','b2','b3','b4'].forEach((id) => { $(id).style.width = (busy ? 40 + Math.random()*60 : 8 + Math.random()*25) + '%'; });
+  }, 600);
+
+  const setState = (s, label) => {
+    core.classList.remove('thinking', 'listening', 'speaking');
+    if (s) core.classList.add(s);
+    $('coreLabel').textContent = label;
+  };
+
+  // ---- server status + models
+  async function checkHealth() {
+    try {
+      const r = await fetch('/health', { cache: 'no-store' });
+      const ok = r.ok;
+      $('statusDot').className = 'dot ' + (ok ? 'ok' : 'bad');
+      $('statusText').textContent = ok ? 'Online' : 'Errore server';
+      $('srv').textContent = ok ? 'attivo' : 'non risponde';
+      return ok;
+    } catch {
+      $('statusDot').className = 'dot bad';
+      $('statusText').textContent = 'Offline';
+      $('srv').textContent = 'non raggiungibile';
+      return false;
+    }
+  }
+  async function loadModels() {
+    try {
+      const r = await fetch('/v1/models', { cache: 'no-store' });
+      const data = await r.json();
+      const ids = (data.data || []).map((m) => m.id);
+      if (!ids.length) return;
+      const saved = localStorage.getItem('hud.model');
+      modelSel.innerHTML = ids.map((id) => `<option>${id.replace(/[<&]/g, '')}</option>`).join('');
+      modelSel.value = ids.includes(saved) ? saved : ids[0];
+    } catch { /* server not up yet */ }
+  }
+  modelSel.addEventListener('change', () => localStorage.setItem('hud.model', modelSel.value));
+  (async () => { if (await checkHealth()) loadModels(); })();
+  setInterval(async () => { const ok = await checkHealth(); if (ok && modelSel.options.length <= 1) loadModels(); }, 5000);
+
+  // ---- transcript helpers
+  function addMsg(kind, who, text) {
+    const el = document.createElement('div');
+    el.className = 'msg ' + kind;
+    const w = document.createElement('span'); w.className = 'who'; w.textContent = who;
+    const t = document.createElement('span'); t.className = 'txt'; t.textContent = text || '';
+    el.append(w, t); log.append(el); log.scrollTop = log.scrollHeight;
+    return t;
+  }
+  // Some local models think out loud inside <think>…</think>: hide that from the display and the voice.
+  const visible = (s) => s.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trimStart();
+
+  // ---- speech out
+  function speak(text) {
+    if (!speakOn || !('speechSynthesis' in window) || !text) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/[*_#`>]/g, ''));
+    u.lang = 'it-IT';
+    const v = speechSynthesis.getVoices().find((x) => x.lang && x.lang.startsWith('it'));
+    if (v) u.voice = v;
+    u.onstart = () => setState('speaking', 'Risposta');
+    u.onend = () => setState(null, 'In attesa');
+    speechSynthesis.speak(u);
+  }
+  $('speak').classList.toggle('on', speakOn);
+  $('speak').addEventListener('click', () => {
+    speakOn = !speakOn; localStorage.setItem('hud.speak', speakOn ? 'on' : 'off');
+    $('speak').classList.toggle('on', speakOn);
+    if (!speakOn && 'speechSynthesis' in window) speechSynthesis.cancel();
+  });
+
+  // ---- ask the local model (OpenAI-compatible streaming endpoint)
+  async function ask(text) {
+    if (!text.trim() || controller) return;
+    addMsg('user', 'Tu', text);
+    history.push({ role: 'user', content: text });
+    const out = addMsg('ai', 'Jarvis', '');
+    out.parentElement.classList.add('caret');
+    setState('thinking', 'Elaborazione');
+    $('send').disabled = true; $('stop').disabled = false;
+    controller = new AbortController();
+    const t0 = performance.now();
+    let raw = '';
+    try {
+      const r = await fetch('/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: modelSel.value, messages: history, stream: true }),
+        signal: controller.signal,
+      });
+      if (!r.ok) throw new Error('Il server ha risposto ' + r.status + ': ' + (await r.text()).slice(0, 200));
+      const reader = r.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n'); buf = lines.pop();
+        for (const line of lines) {
+          const s = line.trim();
+          if (!s.startsWith('data:')) continue;
+          const payload = s.slice(5).trim();
+          if (payload === '[DONE]') continue;
+          try {
+            const delta = JSON.parse(payload).choices?.[0]?.delta?.content;
+            if (delta) { raw += delta; out.textContent = visible(raw); log.scrollTop = log.scrollHeight; }
+          } catch { /* keep-alive or partial line */ }
+        }
+      }
+      const answer = visible(raw).trim() || '(nessuna risposta)';
+      out.textContent = answer;
+      history.push({ role: 'assistant', content: answer });
+      const secs = (performance.now() - t0) / 1000;
+      $('reqs').textContent = ++reqs;
+      $('lat').textContent = secs.toFixed(1) + ' s';
+      $('wps').textContent = (answer.split(/\s+/).length / secs).toFixed(1);
+      setState(null, 'In attesa');
+      speak(answer);
+    } catch (e) {
+      history.pop();
+      out.parentElement.remove();
+      if (e.name !== 'AbortError') addMsg('err', 'Errore', e.message + '\nControlla che OpenJarvis sia avviato (jarvis gui).');
+      setState(null, 'In attesa');
+    } finally {
+      out.parentElement && out.parentElement.classList.remove('caret');
+      controller = null; $('send').disabled = false; $('stop').disabled = true; input.focus();
+    }
+  }
+  $('form').addEventListener('submit', (e) => { e.preventDefault(); const t = input.value; input.value = ''; ask(t); });
+  $('stop').addEventListener('click', () => { controller && controller.abort(); if ('speechSynthesis' in window) speechSynthesis.cancel(); });
+
+  // ---- speech in (Chrome/Edge only; the browser sends audio to its own speech service)
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { $('mic').disabled = true; $('mic').title = 'Riconoscimento vocale non disponibile in questo browser'; }
+  else {
+    const rec = new SR(); rec.lang = 'it-IT'; rec.interimResults = true; rec.maxAlternatives = 1;
+    let listening = false;
+    rec.onstart = () => { listening = true; $('mic').classList.add('on'); setState('listening', 'In ascolto'); };
+    rec.onresult = (ev) => {
+      const r = ev.results[ev.results.length - 1];
+      input.value = r[0].transcript;
+      if (r.isFinal) { const t = input.value; input.value = ''; ask(t); }
+    };
+    rec.onerror = (ev) => { if (ev.error !== 'no-speech' && ev.error !== 'aborted') addMsg('err', 'Voce', 'Microfono: ' + ev.error); };
+    rec.onend = () => { listening = false; $('mic').classList.remove('on'); if (!controller) setState(null, 'In attesa'); };
+    $('mic').addEventListener('click', () => { if (listening) rec.stop(); else { if ('speechSynthesis' in window) speechSynthesis.cancel(); rec.start(); } });
+  }
+
+  addMsg('ai', 'Jarvis', 'Sistemi online. Scrivi un comando o premi "Voce" per parlare.');
+  input.focus();
+})();
+</script>
+</body>
+</html>
